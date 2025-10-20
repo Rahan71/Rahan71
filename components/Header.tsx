@@ -1,0 +1,17 @@
+
+import React from 'react';
+
+const Header: React.FC = () => {
+  return (
+    <header className="bg-white shadow-sm">
+      <div className="max-w-7xl mx-auto py-4 px-4 sm:px-6 lg:px-8">
+        <h1 className="text-2xl font-bold text-gray-900">
+          <span className="text-indigo-600">Biznify</span>
+          <span className="text-gray-500 font-normal"> | The Complete Inventory Solution</span>
+        </h1>
+      </div>
+    </header>
+  );
+};
+
+export default Header;
