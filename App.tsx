@@ -1,644 +1,553 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+
+import React, { useState, useEffect, useMemo } from 'react';
 import Header from './components/Header';
 import Dashboard from './components/Dashboard';
 import InventoryTable from './components/InventoryTable';
 import InventoryFormModal from './components/InventoryFormModal';
 import ConfirmationModal from './components/ConfirmationModal';
-import ManualInvoiceModal from './components/SaleModal';
-import RestockModal from './components/RestockModal';
-import ItemDetailModal, { StockAdjustmentModal } from './components/ItemDetailModal';
-import InvoiceModal from './components/InvoiceModal';
 import NotificationContainer from './components/NotificationContainer';
+import ItemDetailModal, { StockAdjustmentModal } from './components/ItemDetailModal';
+import RestockModal from './components/RestockModal';
+import SaleModal from './components/SaleModal';
+import InvoiceModal from './components/InvoiceModal';
 import SalesHistory from './components/SalesHistory';
-import { PlusIcon, SearchIcon, ArrowUpTrayIcon, ArrowDownTrayIcon, SaveDataIcon, LoadDataIcon, DocumentPlusIcon } from './components/Icons';
-import { InventoryItem, RestockCartItem, Notification, StockAdjustmentType, StockHistoryEntry, StockStatus, Invoice, InvoiceItem, Customer } from './types';
+import SystemBackupModal from './components/SystemBackupModal';
+import DailyStockLog from './components/DailyStockLog';
 
-// Declare Papa from the global scope (loaded via CDN)
-declare const Papa: any;
-
-const MOCK_DATA: InventoryItem[] = [
-  { id: '1', name: 'Aquafresh Liquigel', sku: 'CHR-001', quantity: 25, purchasePrice: 220, sellPrice: 299.99, category: 'Furniture', description: 'High-back ergonomic chair with lumbar support and adjustable armrests.', imageUrl: 'https://medex.com.bd/storage/images/packaging/aquafresh-liquigel-1-eye-drop-23422686871-i1-xYeaG3WYFBTh5uspLsGN.webp', history: [{id: 'h-1', date: new Date().toISOString(), type: StockAdjustmentType.InitialStock, quantityChange: 25, newQuantity: 25 }] },
-  { id: '2', name: 'Wireless Mechanical Keyboard', sku: 'KBD-002', quantity: 8, purchasePrice: 85, sellPrice: 129.99, category: 'Electronics', description: 'Compact 75% layout mechanical keyboard with Bluetooth and RGB backlighting.', imageUrl: 'https://picsum.photos/id/20/400', history: [{id: 'h-2', date: new Date().toISOString(), type: StockAdjustmentType.InitialStock, quantityChange: 8, newQuantity: 8 }] },
-  { id: '3', name: '4K Ultra HD Monitor', sku: 'MON-003', quantity: 15, purchasePrice: 350, sellPrice: 499.99, category: 'Electronics', description: '27-inch 4K monitor with HDR support and USB-C connectivity.', imageUrl: 'https://picsum.photos/id/30/400', history: [{id: 'h-3', date: new Date().toISOString(), type: StockAdjustmentType.InitialStock, quantityChange: 15, newQuantity: 15 }] },
-  { id: '4', name: 'Leather-bound Notebook', sku: 'STA-004', quantity: 150, purchasePrice: 15, sellPrice: 24.99, category: 'Stationery', description: 'A5 size premium notebook with 200 lined pages.', imageUrl: 'https://picsum.photos/id/40/400', history: [{id: 'h-4', date: new Date().toISOString(), type: StockAdjustmentType.InitialStock, quantityChange: 150, newQuantity: 150 }] },
-  { id: '5', name: 'Stainless Steel Water Bottle', sku: 'ACC-005', quantity: 0, purchasePrice: 20, sellPrice: 30.00, category: 'Accessories', description: '32oz insulated water bottle, keeps drinks cold for 24 hours.', imageUrl: 'https://picsum.photos/id/50/400', history: [{id: 'h-5', date: new Date().toISOString(), type: StockAdjustmentType.InitialStock, quantityChange: 0, newQuantity: 0 }] }
-];
-
-const getMockSales = (): Invoice[] => {
-    const today = new Date();
-    const mockSales: Invoice[] = [];
-    const customer1 = { name: 'John Doe', address: '123 Main St, Anytown, USA', email: 'john.doe@example.com' };
-    const customer2 = { name: 'Jane Smith', phone: '555-123-4567' };
-    const customer3 = { name: 'Innovate Corp' };
-
-
-    // Sale from 3 days ago
-    const date1 = new Date(today);
-    date1.setDate(today.getDate() - 3);
-    mockSales.push({ id: 'INV-1700000000001', customer: customer1, date: date1.toISOString(), items: [{ name: 'Ergonomic Office Chair', quantity: 1, price: 299.99, total: 299.99 }], subtotal: 299.99, discountType: 'fixed', discountValue: 20, discountAmount: 20, tax: 22.4, total: 302.39 });
-
-    // Sale from 10 days ago
-    const date2 = new Date(today);
-    date2.setDate(today.getDate() - 10);
-    mockSales.push({ id: 'INV-1700000000002', customer: customer2, date: date2.toISOString(), items: [{ name: 'Wireless Mechanical Keyboard', quantity: 2, price: 129.99, total: 259.98 }], subtotal: 259.98, discountType: 'none', discountValue: 0, discountAmount: 0, tax: 20.8, total: 280.78 });
-
-    // Sale from last month
-    const date3 = new Date(today);
-    date3.setMonth(today.getMonth() - 1);
-    mockSales.push({ id: 'INV-1700000000003', customer: customer3, date: date3.toISOString(), items: [{ name: '4K Ultra HD Monitor', quantity: 1, price: 499.99, total: 499.99 }], subtotal: 499.99, discountType: 'percentage', discountValue: 10, discountAmount: 50, tax: 36, total: 485.99 });
-    
-    return mockSales;
-}
-
-
-const LOW_STOCK_THRESHOLD = 10;
-const TAX_RATE = 0.08; // 8%
+import { InventoryItem, Invoice, Notification, StockHistoryEntry, StockAdjustmentType, InvoiceItem, Customer, RestockCartItem } from './types';
+import { useSortableData } from './hooks/useSortableData';
+import { inventoryData, salesData } from './data/mockData';
+import { PlusIcon, SearchIcon, ArrowUpTrayIcon, ArrowDownTrayIcon } from './components/Icons';
 
 const App: React.FC = () => {
-  const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>(MOCK_DATA);
-  const [filteredItems, setFilteredItems] = useState<InventoryItem[]>(MOCK_DATA);
-  const [searchQuery, setSearchQuery] = useState('');
-  
-  const [isFormModalOpen, setIsFormModalOpen] = useState(false);
-  const [itemToEdit, setItemToEdit] = useState<InventoryItem | null>(null);
+    // Main state
+    const [inventory, setInventory] = useState<InventoryItem[]>([]);
+    const [invoices, setInvoices] = useState<Invoice[]>([]);
+    const [activeTab, setActiveTab] = useState<'inventory' | 'sales' | 'dailyLog'>('inventory');
 
-  const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
-  const [itemToDelete, setItemToDelete] = useState<InventoryItem | null>(null);
-
-  const [isManualInvoiceModalOpen, setIsManualInvoiceModalOpen] = useState(false);
-  const [isRestockModalOpen, setIsRestockModalOpen] = useState(false);
-  
-  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
-  const [itemToView, setItemToView] = useState<InventoryItem | null>(null);
-
-  const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
-  const [currentInvoice, setCurrentInvoice] = useState<Invoice | null>(null);
-  const [salesHistory, setSalesHistory] = useState<Invoice[]>(getMockSales());
-  
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-
-  const [isLoadConfirmOpen, setIsLoadConfirmOpen] = useState(false);
-  const [backupToLoad, setBackupToLoad] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  
-  const [filterType, setFilterType] = useState('all'); // 'all', '7days', 'thisMonth', 'custom'
-  const [customDateRange, setCustomDateRange] = useState({ start: '', end: '' });
-  const [filteredSales, setFilteredSales] = useState<Invoice[]>([]);
-  
-  const [isStockAdjustmentModalOpen, setIsStockAdjustmentModalOpen] = useState(false);
-  const [itemToAdjust, setItemToAdjust] = useState<InventoryItem | null>(null);
-
-  // Effect for inventory search filtering
-  useEffect(() => {
-    const lowercasedQuery = searchQuery.toLowerCase();
-    const filtered = inventoryItems.filter(item =>
-      item.name.toLowerCase().includes(lowercasedQuery) ||
-      item.sku.toLowerCase().includes(lowercasedQuery) ||
-      item.category.toLowerCase().includes(lowercasedQuery)
-    );
-    setFilteredItems(filtered);
-  }, [searchQuery, inventoryItems]);
-
-  // Effect for sales history filtering
-  useEffect(() => {
-    let filtered = [...salesHistory].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    const now = new Date();
-
-    if (filterType === '7days') {
-        const sevenDaysAgo = new Date(now);
-        sevenDaysAgo.setDate(now.getDate() - 7);
-        sevenDaysAgo.setHours(0, 0, 0, 0); // Start of the day
-        filtered = salesHistory.filter(s => new Date(s.date) >= sevenDaysAgo);
-    } else if (filterType === 'thisMonth') {
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-        filtered = salesHistory.filter(s => new Date(s.date) >= startOfMonth);
-    } else if (filterType === 'custom' && customDateRange.start && customDateRange.end) {
-        const startDate = new Date(customDateRange.start);
-        startDate.setHours(0,0,0,0);
-        const endDate = new Date(customDateRange.end);
-        endDate.setHours(23, 59, 59, 999);
-        filtered = salesHistory.filter(s => {
-            const saleDate = new Date(s.date);
-            return saleDate >= startDate && saleDate <= endDate;
-        });
-    }
-    
-    setFilteredSales(filtered);
-  }, [salesHistory, filterType, customDateRange]);
-
-  const addNotification = useCallback((message: string, type: Notification['type'] = 'info') => {
-    const id = new Date().getTime();
-    setNotifications(prev => [...prev, { id, message, type }]);
-  }, []);
-
-  const removeNotification = useCallback((id: number) => {
-    setNotifications(prev => prev.filter(n => n.id !== id));
-  }, []);
-
-  const handleOpenAddModal = () => {
-    setItemToEdit(null);
-    setIsFormModalOpen(true);
-  };
-  
-  const handleOpenManualInvoiceModal = () => {
-    setIsManualInvoiceModalOpen(true);
-  };
-
-  const handleOpenRestockModal = () => {
-    setIsRestockModalOpen(true);
-  };
-
-  const handleOpenEditModal = (item: InventoryItem) => {
-    setItemToEdit(item);
-    setIsFormModalOpen(true);
-  };
-
-  const handleOpenDeleteModal = (item: InventoryItem) => {
-    setItemToDelete(item);
-    setIsConfirmModalOpen(true);
-  };
-
-  const handleOpenDetailModal = (item: InventoryItem) => {
-    setItemToView(item);
-    setIsDetailModalOpen(true);
-  };
-  
-  const handleViewInvoice = (invoiceId: string) => {
-    const invoiceToView = salesHistory.find(inv => inv.id === invoiceId);
-    if (invoiceToView) {
-        setCurrentInvoice(invoiceToView);
-        setIsInvoiceModalOpen(true);
-    }
-  };
-
-  const handleOpenStockAdjustmentModal = (item: InventoryItem) => {
-    setItemToAdjust(item);
-    setIsDetailModalOpen(false); // Close detail modal first
-    setIsStockAdjustmentModalOpen(true);
-  };
-  
-  const handleEditFromDetail = (item: InventoryItem) => {
-    setIsDetailModalOpen(false);
-    handleOpenEditModal(item);
-  };
-
-  const handleCloseModals = () => {
-    setIsFormModalOpen(false);
-    setIsConfirmModalOpen(false);
-    setIsManualInvoiceModalOpen(false);
-    setIsRestockModalOpen(false);
-    setIsDetailModalOpen(false);
-    setIsInvoiceModalOpen(false);
-    setIsLoadConfirmOpen(false);
-    setIsStockAdjustmentModalOpen(false);
-    setItemToEdit(null);
-    setItemToDelete(null);
-    setItemToView(null);
-    setCurrentInvoice(null);
-    setBackupToLoad(null);
-    setItemToAdjust(null);
-  };
-
-  const handleSaveItem = useCallback((item: InventoryItem) => {
-    setInventoryItems(prevItems => {
-      const existingItemIndex = prevItems.findIndex(i => i.id === item.id);
-      
-      const oldItem = existingItemIndex > -1 ? prevItems[existingItemIndex] : null;
-      const oldQuantity = oldItem ? oldItem.quantity : Infinity;
-      if (item.quantity <= LOW_STOCK_THRESHOLD && oldQuantity > LOW_STOCK_THRESHOLD) {
-        addNotification(`'${item.name}' is running low (${item.quantity} left).`, 'warning');
-      }
-
-      if (existingItemIndex > -1) {
-        const newItems = [...prevItems];
-        const oldItem = newItems[existingItemIndex];
-        const quantityChange = item.quantity - oldItem.quantity;
-        
-        let updatedHistory = oldItem.history;
-        if (quantityChange !== 0) {
-            const newHistoryEntry: StockHistoryEntry = {
-                id: `hist-${new Date().toISOString()}`,
-                date: new Date().toISOString(),
-                type: StockAdjustmentType.ManualEdit,
-                quantityChange: quantityChange,
-                newQuantity: item.quantity,
-            };
-            updatedHistory = [newHistoryEntry, ...oldItem.history];
+    // Load data from localStorage on mount
+    useEffect(() => {
+        try {
+            const savedInventory = localStorage.getItem('inventory');
+            const savedInvoices = localStorage.getItem('invoices');
+            if (savedInventory) {
+                setInventory(JSON.parse(savedInventory));
+            } else {
+                setInventory(inventoryData);
+            }
+            if (savedInvoices) {
+                setInvoices(JSON.parse(savedInvoices));
+            } else {
+                setInvoices(salesData);
+            }
+        } catch (error) {
+            console.error("Failed to load data from localStorage", error);
+            setInventory(inventoryData);
+            setInvoices(salesData);
         }
+    }, []);
 
-        newItems[existingItemIndex] = { ...item, history: updatedHistory };
-        return newItems;
+    // Save data to localStorage whenever it changes
+    useEffect(() => {
+        try {
+            localStorage.setItem('inventory', JSON.stringify(inventory));
+        } catch (error) {
+            console.error("Failed to save inventory to localStorage", error);
+        }
+    }, [inventory]);
 
-      } else {
-        const newHistoryEntry: StockHistoryEntry = {
-            id: `hist-${new Date().toISOString()}`,
-            date: new Date().toISOString(),
-            type: StockAdjustmentType.InitialStock,
-            quantityChange: item.quantity,
-            newQuantity: item.quantity,
-        };
-        const newItemWithHistory = { ...item, history: [newHistoryEntry] };
-        return [newItemWithHistory, ...prevItems];
-      }
-    });
-  }, [addNotification]);
+    useEffect(() => {
+        try {
+            localStorage.setItem('invoices', JSON.stringify(invoices));
+        } catch (error) {
+            console.error("Failed to save invoices to localStorage", error);
+        }
+    }, [invoices]);
 
-  const handleDeleteItem = useCallback(() => {
-    if (itemToDelete) {
-      setInventoryItems(prevItems => prevItems.filter(item => item.id !== itemToDelete.id));
-    }
-  }, [itemToDelete]);
+    // Modals state
+    const [isFormModalOpen, setIsFormModalOpen] = useState(false);
+    const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
+    const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+    const [isRestockModalOpen, setIsRestockModalOpen] = useState(false);
+    const [isAdjustStockModalOpen, setIsAdjustStockModalOpen] = useState(false);
+    const [isSaleModalOpen, setIsSaleModalOpen] = useState(false);
+    const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
+    const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
 
-  const handleCreateInvoice = useCallback((
-    items: Omit<InvoiceItem, 'total'>[], 
-    discount: { type: 'percentage' | 'fixed' | 'none', value: number },
-    customer: Customer
-  ) => {
-    const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    // State for items being acted upon
+    const [itemToEdit, setItemToEdit] = useState<InventoryItem | null>(null);
+    const [itemToDelete, setItemToDelete] = useState<InventoryItem | null>(null);
+    const [itemToView, setItemToView] = useState<InventoryItem | null>(null);
+    const [itemToRestock, setItemToRestock] = useState<InventoryItem | null>(null);
+    const [itemToAdjust, setItemToAdjust] = useState<InventoryItem | null>(null);
+    const [invoiceToView, setInvoiceToView] = useState<Invoice | null>(null);
 
-    let discountAmount = 0;
-    if (discount.type === 'percentage') {
-      discountAmount = subtotal * (discount.value / 100);
-    } else if (discount.type === 'fixed') {
-      discountAmount = Math.min(subtotal, discount.value);
-    }
+    // Notifications state
+    const [notifications, setNotifications] = useState<Notification[]>([]);
+    const nextNotificationId = React.useRef(1);
+
+    // Search and sort state
+    const [searchTerm, setSearchTerm] = useState('');
+    const { items: sortedInventory, requestSort: requestInventorySort, sortConfig: inventorySortConfig } = useSortableData(inventory, { key: 'name', direction: 'ascending' });
     
-    const totalAfterDiscount = subtotal - discountAmount;
-    const taxAmount = totalAfterDiscount * TAX_RATE;
-    const total = totalAfterDiscount + taxAmount;
+    const filteredInventory = useMemo(() => {
+        return sortedInventory.filter(item =>
+            item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            item.sku.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            item.category.toLowerCase().includes(searchTerm.toLowerCase())
+        );
+    }, [sortedInventory, searchTerm]);
 
-    const newInvoice: Invoice = {
-      id: `INV-${new Date().getTime()}`,
-      date: new Date().toISOString(),
-      customer,
-      items: items.map(item => ({
-        ...item,
-        total: item.price * item.quantity,
-      })),
-      subtotal,
-      discountType: discount.type,
-      discountValue: discount.value,
-      discountAmount: discountAmount,
-      tax: taxAmount,
-      total,
+    // Sales history filter and sort
+    const [salesFilterType, setSalesFilterType] = useState('all');
+    const [customDateRange, setCustomDateRange] = useState({ start: '', end: '' });
+
+    const filteredInvoices = useMemo(() => {
+        const now = new Date();
+        let filtered = invoices;
+        
+        if (salesFilterType === '7days') {
+            const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+            filtered = invoices.filter(inv => new Date(inv.date) >= sevenDaysAgo);
+        } else if (salesFilterType === 'thisMonth') {
+            const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+            filtered = invoices.filter(inv => new Date(inv.date) >= startOfMonth);
+        } else if (salesFilterType === 'custom' && customDateRange.start && customDateRange.end) {
+            const startDate = new Date(customDateRange.start);
+            const endDate = new Date(customDateRange.end);
+            endDate.setHours(23, 59, 59, 999); // Include entire end day
+            filtered = invoices.filter(inv => {
+                const invDate = new Date(inv.date);
+                return invDate >= startDate && invDate <= endDate;
+            });
+        }
+        
+        return filtered;
+    }, [invoices, salesFilterType, customDateRange]);
+
+    const { items: sortedInvoices, requestSort: requestInvoiceSort, sortConfig: invoiceSortConfig } = useSortableData(filteredInvoices, { key: 'date', direction: 'descending' });
+
+    // Handlers
+    const addNotification = (message: string, type: Notification['type'], itemId?: string) => {
+        const newNotification: Notification = { id: nextNotificationId.current++, message, type, itemId };
+        setNotifications(prev => [...prev, newNotification]);
     };
 
-    setInventoryItems(prevItems => {
-        const itemsMap: Map<string, InventoryItem> = new Map(prevItems.map(item => [item.id, { ...item }]));
+    const closeNotification = (id: number) => {
+        setNotifications(prev => prev.filter(n => n.id !== id));
+    };
 
-        newInvoice.items.forEach(soldItem => {
-            if (soldItem.itemId) {
-                const existingItem = itemsMap.get(soldItem.itemId);
-                if (existingItem) {
-                    const oldQuantity = existingItem.quantity;
-                    const newQuantity = Math.max(0, oldQuantity - soldItem.quantity);
+    // Item handlers
+    const handleAddItemClick = () => {
+        setItemToEdit(null);
+        setIsFormModalOpen(true);
+    };
 
-                    const newHistoryEntry: StockHistoryEntry = {
-                        id: `hist-${new Date().toISOString()}-${existingItem.id}`,
-                        date: new Date().toISOString(),
-                        type: StockAdjustmentType.Sale,
-                        quantityChange: -soldItem.quantity,
-                        newQuantity: newQuantity,
-                    };
-                    
-                    existingItem.quantity = newQuantity;
-                    existingItem.history = [newHistoryEntry, ...(existingItem.history || [])];
+    const handleEditItem = (item: InventoryItem) => {
+        setItemToEdit(item);
+        setIsFormModalOpen(true);
+    };
 
-                    if (newQuantity <= LOW_STOCK_THRESHOLD && oldQuantity > LOW_STOCK_THRESHOLD) {
-                        addNotification(`'${existingItem.name}' is running low (${newQuantity} left).`, 'warning');
-                    }
-                    if (newQuantity === 0 && oldQuantity > 0) {
-                        addNotification(`'${existingItem.name}' is now out of stock.`, 'warning');
-                    }
-
-                    itemsMap.set(existingItem.id, existingItem);
-                }
+    const handleSaveItem = (itemData: InventoryItem) => {
+        let isNew = true;
+        let originalQuantity = 0;
+        const updatedInventory = inventory.map(i => {
+            if (i.id === itemData.id) {
+                isNew = false;
+                originalQuantity = i.quantity;
+                return { ...i, ...itemData };
             }
+            return i;
         });
 
-        return Array.from(itemsMap.values());
-    });
-
-    setSalesHistory(prev => [newInvoice, ...prev]);
-    setCurrentInvoice(newInvoice);
-    setIsManualInvoiceModalOpen(false);
-    setIsInvoiceModalOpen(true);
-    addNotification('Invoice created successfully!', 'success');
-  }, [addNotification]);
-
-  const handleCompleteRestock = useCallback((restockList: RestockCartItem[]) => {
-    setInventoryItems(prevItems => {
-      const itemsMap: Map<string, InventoryItem> = new Map(prevItems.map(item => [item.id, { ...item }]));
-      
-      restockList.forEach(restockItem => {
-        const existingItem = itemsMap.get(restockItem.itemId);
-        if (existingItem) {
-          const newQuantity = existingItem.quantity + restockItem.quantityToAdd;
-
-          const newHistoryEntry: StockHistoryEntry = {
-            id: `hist-${new Date().toISOString()}-${restockItem.itemId}`,
-            date: new Date().toISOString(),
-            type: StockAdjustmentType.Restock,
-            quantityChange: restockItem.quantityToAdd,
-            newQuantity: newQuantity,
-          };
-
-          existingItem.quantity = newQuantity;
-          existingItem.history = [newHistoryEntry, ...(existingItem.history || [])];
-
-          itemsMap.set(restockItem.itemId, existingItem);
+        if (isNew) {
+            const newItem = {
+                ...itemData,
+                history: [{
+                    id: new Date().toISOString(),
+                    date: new Date().toISOString(),
+                    type: StockAdjustmentType.InitialStock,
+                    quantityChange: itemData.quantity,
+                    newQuantity: itemData.quantity,
+                    reason: 'Item created'
+                }]
+            };
+            setInventory([...inventory, newItem]);
+            addNotification(`Item "${newItem.name}" created successfully.`, 'success');
+        } else {
+            let history = itemData.history;
+            if (itemData.quantity !== originalQuantity) {
+                 history = [...history, {
+                    id: new Date().toISOString(),
+                    date: new Date().toISOString(),
+                    type: StockAdjustmentType.ManualEdit,
+                    quantityChange: itemData.quantity - originalQuantity,
+                    newQuantity: itemData.quantity,
+                    reason: 'Manual edit in form'
+                }];
+            }
+            setInventory(updatedInventory.map(i => i.id === itemData.id ? { ...i, ...itemData, history } : i));
+            addNotification(`Item "${itemData.name}" updated successfully.`, 'success');
         }
-      });
-      return Array.from(itemsMap.values());
-    });
-    addNotification('Items restocked successfully!', 'success');
-  }, [addNotification]);
+    };
+    
+    const handleDeleteItem = (item: InventoryItem) => {
+        setItemToDelete(item);
+        setIsConfirmModalOpen(true);
+    };
 
-  const handleConfirmStockAdjustment = useCallback((newQuantity: number, reason: string) => {
-    if (!itemToAdjust) return;
-    setInventoryItems(prevItems => {
-        return prevItems.map(item => {
+    const handleConfirmDelete = () => {
+        if (itemToDelete) {
+            setInventory(inventory.filter(i => i.id !== itemToDelete.id));
+            addNotification(`Item "${itemToDelete.name}" deleted.`, 'info');
+            setItemToDelete(null);
+        }
+        setIsConfirmModalOpen(false);
+    };
+
+    const handleViewItem = (item: InventoryItem) => {
+        setItemToView(item);
+        setIsDetailModalOpen(true);
+    };
+
+    const handleEditFromDetails = (item: InventoryItem) => {
+        setIsDetailModalOpen(false);
+        handleEditItem(item);
+    };
+
+    // Restock handlers
+    const handleRestockClick = (itemId?: string) => {
+        const item = itemId ? inventory.find(i => i.id === itemId) : null;
+        setItemToRestock(item || null);
+        setIsRestockModalOpen(true);
+    };
+
+    const handleCompleteRestock = (restockList: RestockCartItem[], date: string) => {
+        const updatedInventory = [...inventory];
+        restockList.forEach(restockItem => {
+            const itemIndex = updatedInventory.findIndex(i => i.id === restockItem.itemId);
+            if (itemIndex > -1) {
+                const item = updatedInventory[itemIndex];
+                const newQuantity = item.quantity + restockItem.quantityToAdd;
+                const newHistoryEntry: StockHistoryEntry = {
+                    id: `${new Date().toISOString()}-${item.id}`,
+                    date: new Date(date).toISOString(),
+                    type: StockAdjustmentType.Restock,
+                    quantityChange: restockItem.quantityToAdd,
+                    newQuantity,
+                    reason: `Stock replenished. Prices updated: Purchase ${restockItem.purchasePrice}, Sell ${restockItem.sellPrice}`
+                };
+                updatedInventory[itemIndex] = { 
+                    ...item, 
+                    quantity: newQuantity, 
+                    purchasePrice: restockItem.purchasePrice,
+                    sellPrice: restockItem.sellPrice,
+                    history: [...item.history, newHistoryEntry] 
+                };
+            }
+        });
+        setInventory(updatedInventory);
+        addNotification(`${restockList.length} item(s) have been restocked.`, 'success');
+    };
+    
+    // Stock Adjustment handlers
+    const handleAdjustStock = (item: InventoryItem) => {
+        setItemToAdjust(item);
+        setIsAdjustStockModalOpen(true);
+    };
+
+    const handleConfirmAdjustStock = (newQuantity: number, reason: string) => {
+        if (!itemToAdjust) return;
+        
+        let adjustedItem: InventoryItem | undefined;
+        const newInventory = inventory.map(item => {
             if (item.id === itemToAdjust.id) {
                 const quantityChange = newQuantity - item.quantity;
-                const newHistoryEntry: StockHistoryEntry = {
-                    id: `hist-${new Date().toISOString()}`,
+                const newHistory: StockHistoryEntry = {
+                    id: new Date().toISOString(),
                     date: new Date().toISOString(),
                     type: StockAdjustmentType.StockAdjustment,
-                    quantityChange: quantityChange,
-                    newQuantity: newQuantity,
-                    reason: reason,
+                    quantityChange,
+                    newQuantity,
+                    reason
                 };
-                return {
-                    ...item,
-                    quantity: newQuantity,
-                    history: [newHistoryEntry, ...item.history],
-                };
+                adjustedItem = { ...item, quantity: newQuantity, history: [...item.history, newHistory] };
+                return adjustedItem;
             }
             return item;
         });
-    });
-    addNotification(`Stock for '${itemToAdjust.name}' adjusted.`, 'success');
-    handleCloseModals();
-  }, [itemToAdjust, addNotification]);
 
-  const handleExportCSV = useCallback(() => {
-    if (!filteredItems.length) {
-      addNotification('No data to export.', 'info');
-      return;
-    }
-
-    const getStatus = (quantity: number): StockStatus => {
-      if (quantity === 0) return StockStatus.OutOfStock;
-      if (quantity <= LOW_STOCK_THRESHOLD) return StockStatus.LowStock;
-      return StockStatus.InStock;
+        setInventory(newInventory);
+        
+        addNotification(`Stock for "${itemToAdjust.name}" adjusted.`, 'info');
+        setIsAdjustStockModalOpen(false);
+        
+        // Also update the detail view if it's open
+        if(isDetailModalOpen && itemToView?.id === itemToAdjust.id) {
+            if(adjustedItem) {
+                 setItemToView(adjustedItem);
+            }
+        }
+        setItemToAdjust(null);
     };
-
-    const dataToExport = filteredItems.map(item => ({
-      'Name': item.name,
-      'SKU': item.sku,
-      'Category': item.category,
-      'Stock': item.quantity,
-      'Purchase Price': item.purchasePrice.toFixed(2),
-      'Sell Price': item.sellPrice.toFixed(2),
-      'Status': getStatus(item.quantity),
-      'Description': item.description,
-      'Image URL': item.imageUrl,
-    }));
-
-    const csv = Papa.unparse(dataToExport);
     
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    if (link.download !== undefined) {
-      const url = URL.createObjectURL(blob);
-      const date = new Date().toISOString().slice(0, 10);
-      link.setAttribute('href', url);
-      link.setAttribute('download', `inventory-export-${date}.csv`);
-      link.style.visibility = 'hidden';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      addNotification('Inventory data exported successfully.', 'success');
-    }
-  }, [filteredItems, addNotification]);
-
-  const handleSaveSystem = useCallback(() => {
-    try {
-      const backupData = {
-        inventoryItems,
-        salesHistory,
-      };
-      const jsonString = JSON.stringify(backupData, null, 2);
-      const blob = new Blob([jsonString], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      const date = new Date().toISOString().slice(0, 10);
-      link.setAttribute('href', url);
-      link.setAttribute('download', `biznify-backup-${date}.json`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      addNotification('System data saved successfully.', 'success');
-    } catch (error) {
-      console.error("Failed to save system data:", error);
-      addNotification('An error occurred while saving data.', 'warning');
-    }
-  }, [inventoryItems, salesHistory, addNotification]);
-
-  const handleTriggerLoad = () => {
-    fileInputRef.current?.click();
-  };
-  
-  const handleFileSelected = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const content = e.target?.result;
-      if (typeof content === 'string') {
-        setBackupToLoad(content);
-        setIsLoadConfirmOpen(true);
-      }
+    // Sales handlers
+    const handleCreateSaleClick = () => {
+        setIsSaleModalOpen(true);
     };
-    reader.onerror = () => {
-      addNotification('Failed to read the backup file.', 'warning');
+
+    const handleCreateInvoice = (items: Omit<InvoiceItem, 'total'>[], discount: { type: 'percentage' | 'fixed' | 'none', value: number }, customer: Customer) => {
+        const invoiceItems: InvoiceItem[] = items.map(item => ({ ...item, total: item.quantity * item.price }));
+        const subtotal = invoiceItems.reduce((sum, item) => sum + item.total, 0);
+
+        let discountAmount = 0;
+        if (discount.type === 'percentage') {
+            discountAmount = subtotal * (discount.value / 100);
+        } else if (discount.type === 'fixed') {
+            discountAmount = Math.min(subtotal, discount.value);
+        }
+        
+        const totalAfterDiscount = subtotal - discountAmount;
+        const tax = totalAfterDiscount * 0.08;
+        const total = totalAfterDiscount + tax;
+
+        const newInvoice: Invoice = {
+            id: `INV-${new Date().getTime()}`,
+            date: new Date().toISOString(),
+            customer,
+            items: invoiceItems,
+            subtotal,
+            discountType: discount.type,
+            discountValue: discount.value,
+            discountAmount,
+            tax,
+            total,
+        };
+
+        setInvoices(prev => [newInvoice, ...prev]);
+
+        // Update inventory stock
+        const updatedInventory = [...inventory];
+        invoiceItems.forEach(invoiceItem => {
+            const itemIndex = updatedInventory.findIndex(i => i.id === invoiceItem.itemId);
+            if (itemIndex > -1) {
+                const item = updatedInventory[itemIndex];
+                const newQuantity = item.quantity - invoiceItem.quantity;
+                const newHistoryEntry: StockHistoryEntry = {
+                    id: `${new Date().toISOString()}-${item.id}`,
+                    date: new Date().toISOString(),
+                    type: StockAdjustmentType.Sale,
+                    quantityChange: -invoiceItem.quantity,
+                    newQuantity,
+                    reason: `Sale on Invoice ${newInvoice.id}`
+                };
+                updatedInventory[itemIndex] = { ...item, quantity: newQuantity, history: [...item.history, newHistoryEntry] };
+            }
+        });
+        setInventory(updatedInventory);
+
+        addNotification(`Invoice ${newInvoice.id} created successfully.`, 'success');
+        setIsSaleModalOpen(false);
+        setInvoiceToView(newInvoice);
+        setIsInvoiceModalOpen(true);
     };
-    reader.readAsText(file);
-    event.target.value = ''; // Reset input to allow loading same file again
-  };
 
-  const handleConfirmLoad = useCallback(() => {
-    if (!backupToLoad) return;
+    const handleViewInvoice = (invoiceId: string) => {
+        const invoice = invoices.find(inv => inv.id === invoiceId);
+        if (invoice) {
+            setInvoiceToView(invoice);
+            setIsInvoiceModalOpen(true);
+        }
+    };
+    
+    // Backup handlers
+    const handleBackupClick = () => {
+        setIsBackupModalOpen(true);
+    };
 
-    try {
-      const parsedData = JSON.parse(backupToLoad);
-      if (Array.isArray(parsedData.inventoryItems) && Array.isArray(parsedData.salesHistory)) {
-        setInventoryItems(parsedData.inventoryItems);
-        setSalesHistory(parsedData.salesHistory);
-        addNotification('System data loaded successfully!', 'success');
-      } else {
-        throw new Error('Invalid file structure.');
-      }
-    } catch (error) {
-      console.error("Failed to load backup:", error);
-      addNotification('Failed to load backup. The file may be corrupt or in the wrong format.', 'warning');
-    }
-  }, [backupToLoad, addNotification]);
+    const handleExportData = () => {
+        const data = {
+            inventory,
+            sales: invoices,
+        };
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `inventory-backup-${new Date().toISOString().split('T')[0]}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        addNotification('Data exported successfully.', 'success');
+    };
+
+    const handleImportData = (newInventory: InventoryItem[], newSales: Invoice[]) => {
+        setInventory(newInventory);
+        setInvoices(newSales);
+        addNotification('Data imported successfully. The application will now use the new data.', 'success');
+    };
+
+    // Check for low stock on inventory change
+    useEffect(() => {
+        inventory.forEach(item => {
+            if (item.quantity > 0 && item.quantity <= (item.lowStockThreshold ?? 10)) {
+                // To prevent spamming notifications, we could check if a notification for this item already exists.
+                if (!notifications.some(n => n.itemId === item.id && n.type === 'warning')) {
+                    addNotification(`"${item.name}" is low on stock (${item.quantity} remaining).`, 'warning', item.id);
+                }
+            }
+        });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [inventory]);
 
 
-  return (
-    <div className="min-h-screen bg-gray-100">
-      <Header />
-      <main className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-        <div className="px-4 py-6 sm:px-0 space-y-8">
-          <Dashboard items={inventoryItems} />
+    const TabButton: React.FC<{ tabId: 'inventory' | 'sales' | 'dailyLog'; label: string }> = ({ tabId, label }) => (
+        <button
+            onClick={() => setActiveTab(tabId)}
+            role="tab"
+            aria-selected={activeTab === tabId}
+            className={`px-4 py-2 text-sm font-medium rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 ${
+                activeTab === tabId
+                ? 'bg-indigo-100 text-indigo-700 dark:bg-gray-700 dark:text-gray-100'
+                : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+            }`}
+        >
+            {label}
+        </button>
+    );
+    
+    return (
+        <div className="bg-gray-100 dark:bg-gray-900 min-h-screen">
+            <Header />
+            <main className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+                <NotificationContainer notifications={notifications} onClose={closeNotification} onRestock={(itemId) => handleRestockClick(itemId)} />
+                <Dashboard items={inventory} />
 
-          <div className="bg-white p-4 rounded-lg shadow-md">
-            <div className="flex flex-col md:flex-row justify-between items-center gap-4">
-              <div className="relative w-full md:w-1/3">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <SearchIcon className="h-5 w-5 text-gray-400" />
+                <div className="mt-8">
+                    <div className="flex justify-between items-center mb-4 flex-wrap gap-4">
+                        <div role="tablist" className="flex items-center space-x-2">
+                            <TabButton tabId="inventory" label="Inventory List" />
+                            <TabButton tabId="sales" label="Sales History" />
+                            <TabButton tabId="dailyLog" label="Daily Stock Log" />
+                        </div>
+                        {activeTab === 'inventory' && (
+                            <div className="flex items-center space-x-3">
+                                <button onClick={() => handleRestockClick()} className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                                   <ArrowUpTrayIcon className="w-5 h-5 mr-2" /> Restock
+                                </button>
+                                <button onClick={handleCreateSaleClick} className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500">
+                                   <PlusIcon className="w-5 h-5 mr-2" /> New Sale
+                                </button>
+                                <button onClick={handleBackupClick} className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md shadow-sm text-gray-700 bg-white hover:bg-gray-50 dark:text-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                                   <ArrowDownTrayIcon className="w-5 h-5 mr-2" /> Backup/Restore
+                                </button>
+                            </div>
+                        )}
+                    </div>
+
+                    {activeTab === 'inventory' && (
+                        <div className="bg-white dark:bg-gray-800 p-4 rounded-lg shadow-md">
+                             <div className="flex justify-between items-center mb-4">
+                                <div className="relative w-full max-w-xs">
+                                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                        <SearchIcon className="h-5 w-5 text-gray-400" />
+                                    </div>
+                                    <input
+                                        type="text"
+                                        placeholder="Search items..."
+                                        value={searchTerm}
+                                        onChange={(e) => setSearchTerm(e.target.value)}
+                                        className="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white"
+                                    />
+                                </div>
+                                <button onClick={handleAddItemClick} className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                                    <PlusIcon className="w-5 h-5 mr-2" /> Add New Item
+                                </button>
+                             </div>
+                            <InventoryTable
+                                items={filteredInventory}
+                                onEdit={handleEditItem}
+                                onDelete={handleDeleteItem}
+                                onView={handleViewItem}
+                                requestSort={requestInventorySort}
+                                sortConfig={inventorySortConfig}
+                            />
+                        </div>
+                    )}
+                    
+                    {activeTab === 'sales' && (
+                        <SalesHistory 
+                            invoices={sortedInvoices}
+                            filterType={salesFilterType}
+                            onFilterChange={setSalesFilterType}
+                            customDateRange={customDateRange}
+                            onDateChange={setCustomDateRange}
+                            onViewInvoice={handleViewInvoice}
+                            requestSort={requestInvoiceSort}
+                            sortConfig={invoiceSortConfig}
+                        />
+                    )}
+
+                    {activeTab === 'dailyLog' && (
+                        <DailyStockLog items={inventory} />
+                    )}
                 </div>
-                <input
-                  type="text"
-                  placeholder="Search by name, SKU, or category..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+
+                {/* Modals */}
+                <InventoryFormModal
+                    isOpen={isFormModalOpen}
+                    onClose={() => setIsFormModalOpen(false)}
+                    onSave={handleSaveItem}
+                    itemToEdit={itemToEdit}
                 />
-              </div>
-              <div className="flex items-center gap-2 w-full md:w-auto flex-wrap justify-end">
-                  <button
-                    onClick={handleSaveSystem}
-                    className="w-full sm:w-auto grow sm:grow-0 inline-flex items-center justify-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-gray-600 hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500"
-                  >
-                    <SaveDataIcon className="w-5 h-5 mr-2" />
-                    Save Data
-                  </button>
-                  <button
-                    onClick={handleTriggerLoad}
-                    className="w-full sm:w-auto grow sm:grow-0 inline-flex items-center justify-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-gray-500 hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-400"
-                  >
-                    <LoadDataIcon className="w-5 h-5 mr-2" />
-                    Load Data
-                  </button>
-                  <input type="file" ref={fileInputRef} onChange={handleFileSelected} style={{ display: 'none' }} accept=".json,application/json" />
-
-                  <button
-                    onClick={handleExportCSV}
-                    className="w-full sm:w-auto grow sm:grow-0 inline-flex items-center justify-center px-4 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-                  >
-                    <ArrowDownTrayIcon className="w-5 h-5 mr-2" />
-                    Export CSV
-                  </button>
-                 <button
-                    onClick={handleOpenAddModal}
-                    className="w-full sm:w-auto grow sm:grow-0 inline-flex items-center justify-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-                  >
-                    <PlusIcon className="w-5 h-5 mr-2" />
-                    Add New Item
-                  </button>
-                  <button
-                    onClick={handleOpenRestockModal}
-                    className="w-full sm:w-auto grow sm:grow-0 inline-flex items-center justify-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
-                  >
-                    <ArrowUpTrayIcon className="w-5 h-5 mr-2" />
-                    Restock
-                  </button>
-                  <button
-                    onClick={handleOpenManualInvoiceModal}
-                    className="w-full sm:w-auto grow sm:grow-0 inline-flex items-center justify-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
-                  >
-                    <DocumentPlusIcon className="w-5 h-5 mr-2" />
-                    Create Invoice
-                  </button>
-              </div>
-            </div>
-          </div>
-          
-          <InventoryTable 
-            items={filteredItems} 
-            onView={handleOpenDetailModal}
-            onEdit={handleOpenEditModal} 
-            onDelete={handleOpenDeleteModal} 
-          />
-          
-          <SalesHistory
-            invoices={filteredSales}
-            filterType={filterType}
-            onFilterChange={setFilterType}
-            customDateRange={customDateRange}
-            onDateChange={setCustomDateRange}
-            onViewInvoice={handleViewInvoice}
-          />
-
+                <ConfirmationModal
+                    isOpen={isConfirmModalOpen}
+                    onClose={() => setIsConfirmModalOpen(false)}
+                    onConfirm={handleConfirmDelete}
+                    title="Delete Item"
+                    message={`Are you sure you want to delete "${itemToDelete?.name}"? This action cannot be undone.`}
+                />
+                <ItemDetailModal
+                    isOpen={isDetailModalOpen}
+                    onClose={() => setIsDetailModalOpen(false)}
+                    onEdit={handleEditFromDetails}
+                    onAdjustStock={handleAdjustStock}
+                    item={itemToView}
+                />
+                <StockAdjustmentModal
+                    isOpen={isAdjustStockModalOpen}
+                    onClose={() => setIsAdjustStockModalOpen(false)}
+                    onConfirm={handleConfirmAdjustStock}
+                    item={itemToAdjust}
+                />
+                <RestockModal
+                    isOpen={isRestockModalOpen}
+                    onClose={() => setIsRestockModalOpen(false)}
+                    inventory={inventory}
+                    onCompleteRestock={handleCompleteRestock}
+                    initialItem={itemToRestock}
+                />
+                <SaleModal
+                    isOpen={isSaleModalOpen}
+                    onClose={() => setIsSaleModalOpen(false)}
+                    inventory={inventory.filter(i => i.quantity > 0)}
+                    onCreateInvoice={handleCreateInvoice}
+                />
+                <InvoiceModal
+                    isOpen={isInvoiceModalOpen}
+                    onClose={() => setIsInvoiceModalOpen(false)}
+                    invoice={invoiceToView}
+                />
+                <SystemBackupModal
+                    isOpen={isBackupModalOpen}
+                    onClose={() => setIsBackupModalOpen(false)}
+                    onExport={handleExportData}
+                    onImport={handleImportData}
+                />
+            </main>
         </div>
-      </main>
-
-      <InventoryFormModal
-        isOpen={isFormModalOpen}
-        onClose={handleCloseModals}
-        onSave={handleSaveItem}
-        itemToEdit={itemToEdit}
-      />
-
-      <ConfirmationModal
-        isOpen={isConfirmModalOpen}
-        onClose={handleCloseModals}
-        onConfirm={handleDeleteItem}
-        title="Delete Item"
-        message={`Are you sure you want to delete "${itemToDelete?.name}"? This action cannot be undone.`}
-      />
-      
-      <ConfirmationModal
-        isOpen={isLoadConfirmOpen}
-        onClose={handleCloseModals}
-        onConfirm={handleConfirmLoad}
-        title="Load System Data"
-        message="This will overwrite all current inventory and sales data. This action cannot be undone. Are you sure you want to proceed?"
-      />
-
-      <ManualInvoiceModal
-        isOpen={isManualInvoiceModalOpen}
-        onClose={handleCloseModals}
-        onCreateInvoice={handleCreateInvoice}
-        inventory={inventoryItems}
-      />
-
-      <RestockModal
-        isOpen={isRestockModalOpen}
-        onClose={handleCloseModals}
-        inventory={inventoryItems}
-        onCompleteRestock={handleCompleteRestock}
-      />
-
-      <ItemDetailModal
-        isOpen={isDetailModalOpen}
-        onClose={handleCloseModals}
-        item={itemToView}
-        onEdit={handleEditFromDetail}
-        onAdjustStock={handleOpenStockAdjustmentModal}
-      />
-
-      <StockAdjustmentModal
-        isOpen={isStockAdjustmentModalOpen}
-        onClose={handleCloseModals}
-        item={itemToAdjust}
-        onConfirm={handleConfirmStockAdjustment}
-      />
-      
-      <InvoiceModal
-        isOpen={isInvoiceModalOpen}
-        onClose={handleCloseModals}
-        invoice={currentInvoice}
-      />
-
-      <NotificationContainer notifications={notifications} onClose={removeNotification} />
-    </div>
-  );
+    );
 };
 
 export default App;

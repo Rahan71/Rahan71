@@ -5,9 +5,10 @@ import NotificationToast from './NotificationToast';
 interface NotificationContainerProps {
   notifications: Notification[];
   onClose: (id: number) => void;
+  onRestock: (itemId: string) => void;
 }
 
-const NotificationContainer: React.FC<NotificationContainerProps> = ({ notifications, onClose }) => {
+const NotificationContainer: React.FC<NotificationContainerProps> = ({ notifications, onClose, onRestock }) => {
   return (
     <div
       aria-live="assertive"
@@ -19,6 +20,7 @@ const NotificationContainer: React.FC<NotificationContainerProps> = ({ notificat
             key={notification.id}
             notification={notification}
             onClose={onClose}
+            onRestock={onRestock}
           />
         ))}
       </div>

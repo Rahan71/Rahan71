@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { InventoryItem, StockStatus } from '../types';
 import { XMarkIcon, PencilIcon, WrenchScrewdriverIcon } from './Icons';
 import StockHistoryLog from './StockHistoryLog';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 // New Component for Stock Adjustment
 interface StockAdjustmentModalProps {
@@ -24,6 +25,7 @@ export const StockAdjustmentModal: React.FC<StockAdjustmentModalProps> = ({ isOp
     const [newQuantity, setNewQuantity] = useState(0);
     const [reason, setReason] = useState(ADJUSTMENT_REASONS[0]);
     const [otherReason, setOtherReason] = useState('');
+    const modalRef = useFocusTrap(isOpen, onClose);
 
     useEffect(() => {
         if (item) {
@@ -49,56 +51,65 @@ export const StockAdjustmentModal: React.FC<StockAdjustmentModalProps> = ({ isOp
     };
 
     const changeSign = quantityChange > 0 ? '+' : '';
-    const changeColor = quantityChange > 0 ? 'text-green-600' : quantityChange < 0 ? 'text-red-600' : 'text-gray-500';
+    const changeColor = quantityChange > 0 ? 'text-green-600 dark:text-green-400' : quantityChange < 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-500 dark:text-gray-400';
 
     return (
-        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex justify-center items-center p-4">
-            <div className="bg-white rounded-lg shadow-xl w-full max-w-md">
+        <div
+            className="fixed inset-0 bg-black bg-opacity-50 z-50 flex justify-center items-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="adjust-modal-title"
+        >
+            <div 
+                ref={modalRef}
+                tabIndex={-1}
+                className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
                 <div className="p-6">
-                    <div className="flex justify-between items-center pb-4 border-b">
-                        <h3 className="text-xl font-semibold text-gray-900 flex items-center">
-                           <WrenchScrewdriverIcon className="w-6 h-6 mr-3 text-indigo-600" />
+                    <div className="flex justify-between items-center pb-4 border-b border-gray-200 dark:border-gray-700">
+                        <h3 id="adjust-modal-title" className="text-xl font-semibold text-gray-900 dark:text-gray-100 flex items-center">
+                           <WrenchScrewdriverIcon className="w-6 h-6 mr-3 text-indigo-600 dark:text-indigo-400" />
                            Adjust Stock
                         </h3>
-                        <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
+                        <button onClick={onClose} aria-label="Close adjustment modal" className="text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300">
                             <XMarkIcon className="w-6 h-6" />
                         </button>
                     </div>
                     <div className="mt-6 space-y-6">
                         <div>
-                            <p className="text-sm font-medium text-gray-500">Item</p>
-                            <p className="text-lg font-semibold text-gray-800">{item.name}</p>
+                            <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Item</p>
+                            <p className="text-lg font-semibold text-gray-800 dark:text-gray-200">{item.name}</p>
                         </div>
                         <div className="grid grid-cols-2 gap-4 items-center">
                             <div>
-                                <p className="text-sm font-medium text-gray-500">Current Stock</p>
-                                <p className="text-3xl font-bold text-gray-900">{item.quantity}</p>
+                                <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Current Stock</p>
+                                <p className="text-3xl font-bold text-gray-900 dark:text-gray-100">{item.quantity}</p>
                             </div>
                              <div className="text-center">
                                 <p className={`text-3xl font-bold ${changeColor}`}>{quantityChange === 0 ? '—' : `${changeSign}${quantityChange}`}</p>
-                                <p className="text-sm font-medium text-gray-500">Change</p>
+                                <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Change</p>
                             </div>
                         </div>
 
                         <div>
-                            <label htmlFor="newQuantity" className="block text-sm font-medium text-gray-700">New Stock Quantity</label>
+                            <label htmlFor="newQuantity" className="block text-sm font-medium text-gray-700 dark:text-gray-300">New Stock Quantity</label>
                             <input
                                 type="number"
                                 id="newQuantity"
                                 value={newQuantity}
                                 onChange={(e) => setNewQuantity(parseInt(e.target.value, 10) >= 0 ? parseInt(e.target.value, 10) : 0)}
                                 min="0"
-                                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-lg text-center font-bold"
+                                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-lg text-center font-bold dark:bg-gray-700 dark:border-gray-600 dark:text-white"
                             />
                         </div>
 
                         <div>
-                             <label htmlFor="reason" className="block text-sm font-medium text-gray-700">Reason for Adjustment</label>
+                             <label htmlFor="reason" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Reason for Adjustment</label>
                              <select
                                 id="reason"
                                 value={reason}
                                 onChange={(e) => setReason(e.target.value)}
-                                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+                                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
                              >
                                 {ADJUSTMENT_REASONS.map(r => <option key={r} value={r}>{r}</option>)}
                              </select>
@@ -106,22 +117,24 @@ export const StockAdjustmentModal: React.FC<StockAdjustmentModalProps> = ({ isOp
 
                         {reason === 'Other' && (
                              <div>
-                                <label htmlFor="otherReason" className="block text-sm font-medium text-gray-700">Please Specify</label>
+                                <label htmlFor="otherReason" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Please Specify</label>
                                 <input
                                     type="text"
                                     id="otherReason"
                                     value={otherReason}
                                     onChange={(e) => setOtherReason(e.target.value)}
-                                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+                                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
                                     placeholder="e.g. Promotional giveaway"
+                                    required
+                                    aria-required="true"
                                 />
                             </div>
                         )}
                         
                     </div>
-                    <div className="pt-6 mt-6 border-t">
+                    <div className="pt-6 mt-6 border-t border-gray-200 dark:border-gray-700">
                         <div className="flex justify-end space-x-3">
-                            <button type="button" onClick={onClose} className="bg-white py-2 px-4 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                            <button type="button" onClick={onClose} className="bg-white dark:bg-gray-700 py-2 px-4 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
                                 Cancel
                             </button>
                             <button
@@ -141,16 +154,17 @@ export const StockAdjustmentModal: React.FC<StockAdjustmentModalProps> = ({ isOp
 };
 
 
-const getStatus = (quantity: number): StockStatus => {
-  if (quantity === 0) return StockStatus.OutOfStock;
-  if (quantity <= 10) return StockStatus.LowStock;
+const getStatus = (item: InventoryItem): StockStatus => {
+  if (item.quantity === 0) return StockStatus.OutOfStock;
+  if (item.quantity <= (item.lowStockThreshold ?? 10)) return StockStatus.LowStock;
   return StockStatus.InStock;
 };
 
+
 const statusColors: Record<StockStatus, string> = {
-  [StockStatus.InStock]: 'bg-green-100 text-green-800',
-  [StockStatus.LowStock]: 'bg-yellow-100 text-yellow-800',
-  [StockStatus.OutOfStock]: 'bg-red-100 text-red-800',
+  [StockStatus.InStock]: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300',
+  [StockStatus.LowStock]: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300',
+  [StockStatus.OutOfStock]: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300',
 };
 
 const StockStatusBadge: React.FC<{ status: StockStatus }> = ({ status }) => (
@@ -169,23 +183,34 @@ interface ItemDetailModalProps {
 }
 
 const ItemDetailModal: React.FC<ItemDetailModalProps> = ({ isOpen, onClose, onEdit, item, onAdjustStock }) => {
+  const modalRef = useFocusTrap(isOpen, onClose);
+  
   if (!isOpen || !item) return null;
 
-  const stockStatus = getStatus(item.quantity);
+  const stockStatus = getStatus(item);
   
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'BDT' }).format(value);
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 z-40 flex justify-center items-center p-4">
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col">
-        <div className="p-6 border-b flex justify-between items-center">
+    <div
+      className="fixed inset-0 bg-black bg-opacity-50 z-40 flex justify-center items-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="detail-modal-title"
+    >
+      <div 
+        ref={modalRef}
+        tabIndex={-1}
+        className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col focus:outline-none focus:ring-2 focus:ring-indigo-500"
+      >
+        <div className="p-6 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
           <div>
-            <h3 className="text-xl font-semibold text-gray-900">{item.name}</h3>
-            <p className="text-sm text-gray-500">SKU: {item.sku}</p>
+            <h3 id="detail-modal-title" className="text-xl font-semibold text-gray-900 dark:text-gray-100">{item.name}</h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400">SKU: {item.sku}</p>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
+          <button onClick={onClose} aria-label="Close item details" className="text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300">
             <XMarkIcon className="w-6 h-6" />
           </button>
         </div>
@@ -203,29 +228,30 @@ const ItemDetailModal: React.FC<ItemDetailModalProps> = ({ isOpen, onClose, onEd
             <div className="md:col-span-2 space-y-4">
               <div className="flex justify-between items-start">
                   <div>
-                    <p className="text-sm font-medium text-gray-500">Category</p>
-                    <p className="text-lg text-gray-900">{item.category}</p>
+                    <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Category</p>
+                    <p className="text-lg text-gray-900 dark:text-gray-100">{item.category}</p>
                   </div>
                   <StockStatusBadge status={stockStatus} />
               </div>
               <div className="grid grid-cols-3 gap-4 text-center md:text-left">
                   <div>
-                    <p className="text-sm font-medium text-gray-500">Stock Quantity</p>
-                    <p className="text-2xl font-bold text-gray-900">{item.quantity}</p>
+                    <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Stock Quantity</p>
+                    <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{item.quantity}</p>
+                    <p className="text-xs text-gray-400">Alert at: {item.lowStockThreshold ?? 10}</p>
                   </div>
                   <div>
-                    <p className="text-sm font-medium text-gray-500">Purchase Price</p>
-                    <p className="text-xl font-bold text-gray-900">{formatCurrency(item.purchasePrice)}</p>
+                    <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Purchase Price</p>
+                    <p className="text-xl font-bold text-gray-900 dark:text-gray-100">{formatCurrency(item.purchasePrice)}</p>
                   </div>
                   <div>
-                    <p className="text-sm font-medium text-gray-500">Sell Price</p>
-                    <p className="text-xl font-bold text-gray-900">{formatCurrency(item.sellPrice)}</p>
+                    <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Sell Price</p>
+                    <p className="text-xl font-bold text-gray-900 dark:text-gray-100">{formatCurrency(item.sellPrice)}</p>
                   </div>
               </div>
               
               <div>
-                <p className="text-sm font-medium text-gray-500">Description</p>
-                <p className="text-gray-700 mt-1">{item.description || 'No description provided.'}</p>
+                <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Description</p>
+                <p className="text-gray-700 dark:text-gray-300 mt-1">{item.description || 'No description provided.'}</p>
               </div>
             </div>
           </div>
@@ -235,11 +261,11 @@ const ItemDetailModal: React.FC<ItemDetailModalProps> = ({ isOpen, onClose, onEd
           </div>
         </div>
 
-        <div className="p-6 bg-gray-50 border-t flex justify-end space-x-3">
+        <div className="p-6 bg-gray-50 dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700 flex justify-end space-x-3">
           <button
             type="button"
             onClick={onClose}
-            className="bg-white py-2 px-4 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+            className="bg-white dark:bg-gray-700 py-2 px-4 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
           >
             Close
           </button>

@@ -1,5 +1,5 @@
 {
-  "name": "The Complete Inventory Solution",
-  "description": "A modern, intuitive web application for managing business inventory. Track stock levels, manage products, and gain insights into your inventory with a clean and efficient interface.",
+  "name": "Momota Eye Hospital",
+  "description": "A modern, intuitive web application for managing medical inventory for Momota Eye Hospital. Track stock levels of medical supplies, manage products, and maintain an efficient inventory.",
   "requestFramePermissions": []
 }

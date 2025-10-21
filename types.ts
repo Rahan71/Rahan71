@@ -26,6 +26,7 @@ export interface InventoryItem {
   description: string;
   imageUrl?: string;
   history: StockHistoryEntry[];
+  lowStockThreshold?: number;
 }
 
 export enum StockStatus {
@@ -40,12 +41,15 @@ export interface RestockCartItem {
   quantityToAdd: number;
   currentQuantity: number;
   imageUrl?: string;
+  purchasePrice: number;
+  sellPrice: number;
 }
 
 export interface Notification {
   id: number;
   message: string;
   type: 'warning' | 'info' | 'success';
+  itemId?: string;
 }
 
 export interface InvoiceItem {
@@ -53,6 +57,8 @@ export interface InvoiceItem {
   name: string;
   quantity: number;
   price: number;
+  purchasePrice?: number;
+
   total: number;
 }
 
